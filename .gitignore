@@ -1,0 +1,18 @@
+# Python / build
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.spec
+*.lnk
+
+# Dữ liệu thử và bản vẽ thật của người dùng – không đưa lên GitHub
+jww test/
+PDF test/
+PDF test.zip
+x.pdf
+*.bak
+*.BAK
+
+# Thiết lập riêng của Claude Code
+.claude/settings.local.json

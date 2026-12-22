@@ -1,0 +1,12 @@
+pymupdf>=1.28
+ezdxf>=1.4.5
+tkinterdnd2>=0.4  # tuỳ chọn: kéo thả file vào cửa sổ
+sv-ttk>=2.5      # tuỳ chọn: giao diện Windows 11 sáng/tối
+# tuỳ chọn: OCR của Windows (nhận lại chữ đã bị in thành nét)
+winrt-runtime>=3.2
+winrt-Windows.Media.Ocr>=3.2
+winrt-Windows.Graphics.Imaging>=3.2
+winrt-Windows.Storage.Streams>=3.2
+winrt-Windows.Globalization>=3.2
+winrt-Windows.Foundation>=3.2
+winrt-Windows.Foundation.Collections>=3.2
