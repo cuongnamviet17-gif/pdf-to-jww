@@ -1,9 +1,9 @@
 /**
- * Nơi nhận báo lỗi của PDF → JWW / DXF – Google Apps Script web app, chạy bằng tài khoản Google của người phát triển.
+ * Nơi nhận báo lỗi của ZCAD (PDF ⇄ JWW / DXF) – Google Apps Script web app, chạy bằng tài khoản Google của người phát triển.
  *
  * Mỗi báo lỗi gửi từ chương trình (Trợ giúp → Gửi báo lỗi…):
- *   - file ZIP (nhật ký lỗi, ảnh chụp cửa sổ, file đính kèm) lưu vào thư mục Google Drive "PDF2JWW – Báo lỗi"
- *   - một dòng trong bảng tính "PDF2JWW – Báo lỗi" (cùng thư mục) – cột Trạng thái để tự đánh dấu đã sửa
+ *   - file ZIP (nhật ký lỗi, ảnh chụp cửa sổ, file đính kèm) lưu vào thư mục Google Drive "ZCAD – Báo lỗi"
+ *   - một dòng trong bảng tính "ZCAD – Báo lỗi" (cùng thư mục) – cột Trạng thái để tự đánh dấu đã sửa
  *   - một email gửi về chính tài khoản này
  * Không có mật khẩu / token nào trong chương trình: ai có bản chương trình đều gửi được, nên có giới hạn số báo lỗi
  * mỗi giờ và dung lượng mỗi báo lỗi.
@@ -22,8 +22,9 @@
  * khai – URL giữ nguyên.
  */
 
-var APP = 'PDF2JWW';
-var NAME = 'PDF2JWW – Báo lỗi';
+var APP = 'PDF2JWW';                        // mã chương trình trong báo lỗi (giữ nguyên)
+var TITLE = 'ZCAD';
+var NAME = 'ZCAD – Báo lỗi';
 var MAX_PER_HOUR = 30;                      // quá số này trong một giờ: từ chối (chống gửi tràn)
 var MAX_PER_DAY = 80;                       // Gmail thường gửi được ~100 email / ngày
 var MAX_BYTES = 30 * 1024 * 1024;           // một báo lỗi (JSON, ZIP base64)
@@ -55,7 +56,7 @@ function doGet() {
 function setup() {
   var folder = folder_();
   var ss = sheet_().getParent();
-  MailApp.sendEmail(owner_(), '[' + APP + '] Nơi nhận báo lỗi đã sẵn sàng',
+  MailApp.sendEmail(owner_(), '[' + TITLE + '] Nơi nhận báo lỗi đã sẵn sàng',
                     'Báo lỗi sẽ được lưu ở:\n- Thư mục: ' + folder.getUrl() + '\n- Bảng tính: ' + ss.getUrl() +
                     '\n\nBước tiếp theo: Triển khai → Tùy chọn triển khai mới → Ứng dụng web.');
   Logger.log('Thư mục: ' + folder.getUrl());
@@ -82,7 +83,7 @@ function store_(r) {
 }
 
 function mail_(r, saved) {
-  var subject = '[' + APP + '] ' + r.id + ' – v' + clip_(r.version, 20) + ' – ' +
+  var subject = '[' + TITLE + '] ' + r.id + ' – v' + clip_(r.version, 20) + ' – ' +
                 clip_(String(r.error || r.description || 'báo lỗi').split('\n')[0], 90);
   var body = String(r.text || '') +
              '\n\nFile ZIP: ' + (saved.fileUrl || '(không có)') +

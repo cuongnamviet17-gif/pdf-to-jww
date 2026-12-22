@@ -369,7 +369,7 @@ def build(description: str, contact: str = "", *, include_log: bool = True, scre
         "errors": error_count(log) if log else 0,
         "files": [],
     }
-    lines = [f"Báo lỗi {rid} – PDF → JWW / DXF v{info['version']}" + (" (EXE)" if info["exe"] else " (mã nguồn)"),
+    lines = [f"Báo lỗi {rid} – ZCAD v{info['version']}" + (" (EXE)" if info["exe"] else " (mã nguồn)"),
              f"Thời gian: {info['time']}",
              f"Máy: {info['os']} · Python {info['python']} · {info['libs']} · ngôn ngữ {info['lang']} · "
              f"mã máy {info['machine']}"]
@@ -458,7 +458,7 @@ def save_zip(report: dict, folder: Path | None = None) -> Path:
     folder = Path(folder) if folder else Path.home() / "Desktop"
     if not folder.is_dir():
         folder = Path.home()
-    out = folder / f"PDF2JWW-bao-loi-{report['id']}.zip"
+    out = folder / f"ZCAD-bao-loi-{report['id']}.zip"
     out.write_bytes(report["zip"])
     remember_sent(report["id"], report["version"], False)
     return out
@@ -474,7 +474,7 @@ def startup_crash(exc: BaseException) -> None:
         root.withdraw()
     except Exception:
         return
-    title = "PDF → JWW / DXF"
+    title = "ZCAD"
     try:
         if messagebox.askyesno(title, t("Chương trình không khởi động được:\n{e}\n\nGửi báo lỗi cho người phát triển "
                                         "để được sửa?", e=f"{type(exc).__name__}: {exc}"[:400])):

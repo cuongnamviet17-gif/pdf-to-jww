@@ -1,11 +1,14 @@
-# PDF → DXF / JWW Converter
+# ZCAD – PDF ⇄ JWW / DXF
 
-Chuyển bản vẽ PDF dạng vector (xuất từ Jw_cad, AutoCAD, Revit…) sang **JWW** (file gốc của Jw_cad) hoặc **DXF**,
-chuyển **JWW → DXF** và **DXF → JWW**.
+Tác giả: **Ngô Kiên Cường** – mac.fun789@gmail.com
+
+Bộ công cụ bản vẽ cho Jw_cad. Chuyển bản vẽ PDF dạng vector (xuất từ Jw_cad, AutoCAD, Revit…) sang **JWW** (file gốc của Jw_cad) hoặc **DXF**,
+chuyển **JWW → DXF** và **DXF → JWW**. Ngoài ra: in JWW ra PDF hàng loạt, gộp / sửa PDF, đóng dấu, ghi chú, dịch bản
+vẽ, đo, so sánh bản cũ – bản mới, tự cập nhật và gửi báo lỗi. (Tên cũ đến v2.2: *PDF → DXF / JWW Converter*.)
 
 ## Cách dùng
 
-**Nhấp đúp lối tắt `PDF to JWW`** (có icon, nằm cạnh file `.bat`; muốn có trên Desktop thì chọn
+**Nhấp đúp lối tắt `ZCAD`** (có icon, nằm cạnh file `.bat`; muốn có trên Desktop thì chọn
 **Tệp → Tạo lối tắt trên Desktop**), hoặc `PDF to DXF.bat`. Mỗi lần mở, chương trình tự cập nhật PyMuPDF, ezdxf
 và hai thư viện giao diện (`sv-ttk`: giao diện Windows 11 sáng/tối, `tkinterdnd2`: kéo thả) lên bản mới nhất –
 không có mạng thì bỏ qua; thiếu hai thư viện giao diện thì vẫn chạy với giao diện cũ.
@@ -553,9 +556,9 @@ Mã nguồn và các bản phát hành nằm trên GitHub: <https://github.com/c
   đổi riêng của bạn). Thư mục mã nguồn không phải bản git thì tải mã nguồn của bản phát hành và chép đè như bản EXE.
 - Kiểm tra cập nhật chỉ gửi một yêu cầu đọc tới `api.github.com` / `github.com`, không gửi thông tin gì của bạn. Máy không có mạng:
   bỏ qua, không báo lỗi (trừ khi bấm Kiểm tra cập nhật).
-- Người phát hành: `python build_exe.py` tạo `dist/PDF-to-JWW-v<phiên bản>-win64.zip`; tạo bản phát hành trên GitHub
+- Người phát hành: `python build_exe.py` tạo `dist/ZCAD-v<phiên bản>-win64.zip`; tạo bản phát hành trên GitHub
   với tag `v<phiên bản>` (đúng `APP_VERSION` trong `app.py`) và đính kèm file ZIP đó, vd
-  `gh release create v2.1 "dist/PDF-to-JWW-v2.1-win64.zip" --notes "…"`.
+  `gh release create v2.3 "dist/ZCAD-v2.3-win64.zip" --notes "…"`.
 
 ## Báo lỗi → sửa → cập nhật
 
@@ -729,17 +732,18 @@ lại bằng **OCR có sẵn của Windows 10/11** (tiếng Nhật, không cần
 
 Máy nhận **không cần cài Python**. Windows 10/11 64-bit.
 
-- **Gửi**: file `dist\PDF-to-JWW-v2.0-win64.zip`.
-- **Máy nhận**: giải nén ZIP vào đâu cũng được (vd `D:\PDF to JWW`), nhấp đúp **`PDF to JWW.exe`**.
+- **Gửi**: file `dist\ZCAD-v<phiên bản>-win64.zip` (hoặc tải ở trang Releases trên GitHub).
+- **Máy nhận**: giải nén ZIP vào đâu cũng được (vd `D:\ZCAD`), nhấp đúp **`ZCAD.exe`**. File ẩn `PDF to JWW.exe` là
+  bản sao mang tên cũ (đến v2.2): máy đang dùng bản cũ cần đúng tên này để tự cập nhật, lối tắt cũ vẫn mở được.
   Muốn có biểu tượng ngoài màn hình: **Công cụ → Tạo lối tắt trên Desktop**.
 - Lần đầu mở, Windows có thể hiện "Windows đã bảo vệ PC của bạn" (SmartScreen) vì file EXE chưa được ký số:
   bấm **Thông tin thêm → Vẫn chạy**.
 - Thiết lập (ngôn ngữ, tuỳ chọn, giao diện tối…) lưu riêng trên từng máy (`%APPDATA%\PDF2JWW`).
-- Bản EXE không tự cập nhật thư viện như khi chạy bằng Python; muốn cập nhật thì build lại.
-- Dòng lệnh vẫn dùng được: `"PDF to JWW.exe" --cli <file.pdf> -o <thư mục>` (không hiện chữ ra màn hình,
+- Bản EXE tự cập nhật lên bản phát hành mới – xem [Cập nhật phiên bản mới](#cập-nhật-phiên-bản-mới).
+- Dòng lệnh vẫn dùng được: `ZCAD.exe --cli <file.pdf> -o <thư mục>` (không hiện chữ ra màn hình,
   xem kết quả trong thư mục xuất).
 
-**Build lại** (trên máy có Python và các thư viện): `python build_exe.py` → thư mục `dist\PDF to JWW\` và file ZIP.
+**Build lại** (trên máy có Python và các thư viện): `python build_exe.py` → thư mục `dist\ZCAD\` và file ZIP.
 Script dùng PyInstaller, gắn icon và thông tin phiên bản vào EXE, kèm file mẫu JWW, icon, README, giao diện
 `sv-ttk` và thư viện kéo thả; bỏ các thư viện không dùng (scipy, matplotlib…) để gói nhẹ.
 

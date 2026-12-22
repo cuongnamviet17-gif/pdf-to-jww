@@ -1,7 +1,7 @@
 """Cập nhật phiên bản mới từ GitHub Releases.
 
 - Kiểm tra: đọc bản phát hành mới nhất (releases/latest) của repo trên GitHub, so với APP_VERSION.
-- Bản EXE: tải file ZIP đính kèm bản phát hành (PDF-to-JWW-v<phiên bản>-win64.zip), giải nén vào thư mục tạm, rồi
+- Bản EXE: tải file ZIP đính kèm bản phát hành (ZCAD-v<phiên bản>-win64.zip, trước v2.3: PDF-to-JWW-…), giải nén vào thư mục tạm, rồi
   một tiến trình PowerShell ẩn chờ chương trình đóng hẳn mới chép đè vào thư mục cài đặt (file của người dùng khác
   trong thư mục đó không bị xoá) và mở lại chương trình nếu được yêu cầu.
 - Bản chạy từ mã nguồn (PDF to DXF.bat): thư mục là bản sao git thì `git pull --ff-only`; không thì tải mã nguồn của
@@ -26,7 +26,8 @@ from pathlib import Path
 
 REPO = os.environ.get("PDF2JWW_REPO", "cuongnamviet17-gif/pdf-to-jww")
 API = "https://api.github.com/repos/{repo}/releases/latest"
-EXE_NAME = "PDF to JWW.exe"
+EXE_NAME = "ZCAD.exe"
+LEGACY_EXE = "PDF to JWW.exe"                    # tên trước v2.3 – bản phát hành vẫn kèm (ẩn)
 HERE = Path(__file__).resolve().parent
 STAGE_ROOT = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / "PDF2JWW" / "update"
 TIMEOUT = 15
@@ -154,7 +155,8 @@ def download(rel: Release, progress=None, cancel=None) -> Path:
         raise
     finally:
         z.unlink(missing_ok=True)
-    root = _find_root(stage / "x", EXE_NAME if frozen() else "app.py")
+    root = (_find_root(stage / "x", EXE_NAME) or _find_root(stage / "x", LEGACY_EXE)) if frozen() else \
+        _find_root(stage / "x", "app.py")
     if root is None:
         shutil.rmtree(stage, ignore_errors=True)
         raise UpdateError("Không thấy chương trình trong file tải về")
@@ -201,8 +203,8 @@ def apply(src: Path, restart: bool) -> None:
     dst = install_dir()
     run, args = "", ""
     if restart:
-        if frozen():
-            run = str(dst / EXE_NAME)
+        if frozen():                              # gói mới luôn có ZCAD.exe; gói cũ chỉ có tên cũ
+            run = str(dst / (EXE_NAME if (src / EXE_NAME).exists() else LEGACY_EXE))
         else:
             exe = Path(sys.executable)
             w = exe.with_name("pythonw.exe")
@@ -215,6 +217,24 @@ def apply(src: Path, restart: bool) -> None:
     subprocess.Popen(["powershell", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-EncodedCommand", enc],
                      env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                      creationflags=flags, close_fds=True)
+
+
+def hide_legacy() -> None:
+    """Bản EXE: ẩn file tên cũ "PDF to JWW.exe" nằm cạnh ZCAD.exe (giữ lại cho máy cũ cập nhật, lối tắt cũ)."""
+    if not frozen() or sys.platform != "win32":
+        return
+    d = install_dir()
+    old = d / LEGACY_EXE
+    if not (old.exists() and (d / EXE_NAME).exists()):
+        return
+    try:
+        import ctypes
+        k32 = ctypes.windll.kernel32
+        attrs = k32.GetFileAttributesW(str(old))
+        if attrs != -1 and attrs != 0xFFFFFFFF and not attrs & 0x2:
+            k32.SetFileAttributesW(str(old), attrs | 0x2)       # FILE_ATTRIBUTE_HIDDEN
+    except Exception:
+        pass
 
 
 def _stage_of(p: Path) -> Path:

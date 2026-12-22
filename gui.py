@@ -31,7 +31,7 @@ import ocr
 import refine
 import translate
 import updater
-from app import APP_TITLE, APP_VERSION, AUTO_SCALE, OUTPUT_JWW, collect_pdfs, convert_file, format_stats
+from app import APP_AUTHOR, APP_EMAIL, APP_SUBTITLE, APP_TITLE, APP_VERSION, AUTO_SCALE, OUTPUT_JWW, collect_pdfs, convert_file, format_stats
 from converter import COMMON, DXF_VERSIONS, JWCAD, Options, parse_page_scales
 from i18n import t
 from icon import ICO, PNG as ICON_PNG, ensure_icon
@@ -148,9 +148,11 @@ class _Cancelled(Exception):
 
 
 def create_shortcut(folder: Path | None = None) -> Path:
-    """Tạo lối tắt "PDF to JWW.lnk" (mang icon của ứng dụng) trong `folder`; None = màn hình Desktop."""
+    """Tạo lối tắt "ZCAD.lnk" (mang icon của ứng dụng) trong `folder`; None = màn hình Desktop."""
     exe = Path(sys.executable)
     if getattr(sys, "frozen", False):            # bản EXE: lối tắt trỏ thẳng vào file EXE (icon nằm sẵn trong đó)
+        if exe.with_name(updater.EXE_NAME).exists():     # chạy từ file tên cũ: lối tắt trỏ vào ZCAD.exe
+            exe = exe.with_name(updater.EXE_NAME)
         target, args, workdir, icon = exe, "", exe.parent, exe
     else:
         target = exe.with_name("pythonw.exe") if exe.with_name("pythonw.exe").exists() else exe
@@ -159,7 +161,7 @@ def create_shortcut(folder: Path | None = None) -> Path:
     def q(p) -> str:
         return str(p).replace("'", "''")
     where = f"'{q(folder)}'" if folder else "[Environment]::GetFolderPath('Desktop')"
-    ps = (f"$d={where}; $p=Join-Path $d 'PDF to JWW.lnk'; "
+    ps = (f"$d={where}; $p=Join-Path $d '{q(APP_TITLE)}.lnk'; "
           f"$s=(New-Object -ComObject WScript.Shell).CreateShortcut($p); "
           f"$s.TargetPath='{q(target)}'; $s.Arguments='{q(args)}'; "
           f"$s.WorkingDirectory='{q(workdir)}'; $s.IconLocation='{q(icon)},0'; "
@@ -307,7 +309,7 @@ class App:
     # ------------------------------------------------------------------ dựng giao diện
     def build(self):
         root = self.root
-        root.title(APP_TITLE)
+        root.title(f"{APP_TITLE} v{APP_VERSION} – {APP_SUBTITLE}")
         if not self.built:
             root.geometry("1360x820")
             root.minsize(1000, 600)
@@ -371,7 +373,7 @@ class App:
         self.refresh()
         self.show_pages()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
-        if not self.built and not getattr(sys, "frozen", False) and not (HERE / "PDF to JWW.lnk").exists():
+        if not self.built and not getattr(sys, "frozen", False) and not (HERE / f"{APP_TITLE}.lnk").exists():
             # lối tắt có icon, cạnh file .bat (bản EXE thì không cần)
             threading.Thread(target=self._quiet_shortcut, daemon=True).start()
         if not self.built:
@@ -520,7 +522,8 @@ class App:
         if self.icon_img:
             self.header_icon = self.icon_img.subsample(9)
             ttk.Label(h, image=self.header_icon).pack(side="left")
-        ttk.Label(h, text="PDF → JWW / DXF", style="Title.TLabel").pack(side="left", padx=(8, 12))
+        ttk.Label(h, text=APP_TITLE, style="Title.TLabel").pack(side="left", padx=(8, 8))
+        ttk.Label(h, text=APP_SUBTITLE, style="Muted.TLabel").pack(side="left", padx=(0, 12))
         ttk.Label(h, text=f"v{APP_VERSION}", style="Muted.TLabel").pack(side="right", padx=(12, 0))
         lang_btn = ttk.Menubutton(h, text="🌐 " + i18n.LANGS[i18n.lang()])
         lang_menu = tk.Menu(lang_btn, tearoff=False)
@@ -911,24 +914,26 @@ class App:
         _dark_title_bar(win, bool(self.dark_var.get()) and sv_ttk is not None)
 
     def about(self):
-        import ezdxf
+        """Giới thiệu: tên, phiên bản, tác giả."""
         win = tk.Toplevel(self.root)
         win.title(t("Giới thiệu"))
         win.resizable(False, False)
         win.transient(self.root)
-        frm = ttk.Frame(win, padding=24)
+        frm = ttk.Frame(win, padding=(40, 24))
         frm.pack(fill="both", expand=True)
         if self.icon_img:
             self.about_icon = self.icon_img.subsample(2)
             ttk.Label(frm, image=self.about_icon).pack()
         ttk.Label(frm, text=APP_TITLE, style="Title.TLabel").pack(pady=(10, 0))
         ttk.Label(frm, text=t("Phiên bản {v}", v=APP_VERSION), style="Muted.TLabel").pack()
-        ttk.Label(frm, justify="center", style="Muted.TLabel",
-                  text=f"PyMuPDF {pymupdf.VersionBind}  ·  ezdxf {ezdxf.__version__}  ·  Python "
-                       f"{sys.version.split()[0]}\n" + t("JWW: định dạng Jw_cad Ver.7.00 (đọc được 3.51 trở lên)")
-                  ).pack(pady=(8, 0))
+        ttk.Label(frm, text=t("Tác giả: {a}", a=APP_AUTHOR)).pack(pady=(14, 0))
+        mail = ttk.Label(frm, text=APP_EMAIL, foreground=self.colors["accent"], cursor="hand2",
+                         font=(FONT, 10, "underline"))
+        mail.pack(pady=(2, 0))
+        mail.bind("<Button-1>", lambda e: webbrowser.open(f"mailto:{APP_EMAIL}"))
         ttk.Button(frm, text=t("Đóng"), command=win.destroy, style="Accent.TButton" if sv_ttk else "TButton").pack(
-            pady=(16, 0))
+            pady=(18, 0))
+        win.bind("<Escape>", lambda e: win.destroy())
         _dark_title_bar(win, bool(self.dark_var.get()) and sv_ttk is not None)
         win.grab_set()
 
@@ -1326,7 +1331,7 @@ class App:
             rep = make()
             out = filedialog.asksaveasfilename(parent=win, title=t("Lưu báo cáo lỗi"), defaultextension=".zip",
                                                initialdir=str(Path.home() / "Desktop"),
-                                               initialfile=f"PDF2JWW-bao-loi-{rid}.zip",
+                                               initialfile=f"ZCAD-bao-loi-{rid}.zip",
                                                filetypes=[("ZIP", "*.zip")])
             if not out:
                 return
@@ -3192,6 +3197,7 @@ class App:
 def run(initial: list[str]):
     _windows_setup()
     bugreport.install_hooks()
+    updater.hide_legacy()
     try:                                   # kéo thả file vào cửa sổ (thư viện tuỳ chọn)
         from tkinterdnd2 import TkinterDnD
         root = TkinterDnD.Tk()

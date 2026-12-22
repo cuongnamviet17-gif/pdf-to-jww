@@ -3,10 +3,12 @@
     python build_exe.py
 
 Kết quả:
-    dist/PDF to JWW/PDF to JWW.exe          – thư mục chương trình (mở nhanh, ít bị phần mềm diệt virus báo nhầm)
-    dist/PDF-to-JWW-v<phiên bản>-win64.zip  – nén thư mục trên để gửi sang máy khác
+    dist/ZCAD/ZCAD.exe                – thư mục chương trình (mở nhanh, ít bị phần mềm diệt virus báo nhầm)
+    dist/ZCAD-v<phiên bản>-win64.zip  – nén thư mục trên để gửi sang máy khác
 
-Máy nhận: giải nén ZIP vào đâu cũng được, nhấp đúp "PDF to JWW.exe".
+Máy nhận: giải nén ZIP vào đâu cũng được, nhấp đúp "ZCAD.exe".
+Thư mục có thêm "PDF to JWW.exe" (bản sao, tự ẩn khi chạy): tên cũ đến v2.2 – máy đang dùng bản cũ tìm đúng tên này
+để tự cập nhật, lối tắt cũ vẫn chạy.
 """
 from __future__ import annotations
 
@@ -18,10 +20,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from app import APP_TITLE, APP_VERSION  # noqa: E402
+from app import APP_AUTHOR, APP_EMAIL, APP_SUBTITLE, APP_TITLE, APP_VERSION  # noqa: E402
+from updater import EXE_NAME, LEGACY_EXE  # noqa: E402
 from icon import ensure_icon  # noqa: E402
 
-NAME = "PDF to JWW"
+NAME = EXE_NAME.removesuffix(".exe")                 # ZCAD -> dist/ZCAD/ZCAD.exe
 DIST = HERE / "dist"
 # thư viện có trong máy nhưng chương trình không dùng – bỏ ra cho gói nhẹ
 EXCLUDE = ("matplotlib", "scipy", "pandas", "IPython", "jupyter", "notebook", "pytest", "PyQt5", "PyQt6", "PySide2",
@@ -35,7 +38,9 @@ def version_file(path: Path) -> Path:
                     date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('FileDescription', {APP_TITLE.replace('→', 'to')!r}),
+      StringStruct('CompanyName', {APP_AUTHOR!r}),
+      StringStruct('FileDescription', {APP_TITLE + ' – ' + APP_SUBTITLE.replace('⇄', '<->')!r}),
+      StringStruct('LegalCopyright', {'© ' + APP_AUTHOR + ' – ' + APP_EMAIL!r}),
       StringStruct('FileVersion', {APP_VERSION!r}),
       StringStruct('InternalName', {NAME!r}),
       StringStruct('OriginalFilename', {NAME + '.exe'!r}),
@@ -70,6 +75,7 @@ def build() -> Path:
     shutil.rmtree(work, ignore_errors=True)
     out = DIST / NAME
     shutil.copy2(HERE / "README.md", out / "README.md")   # để người nhận đọc ngay cạnh file EXE
+    shutil.copy2(out / f"{NAME}.exe", out / LEGACY_EXE)    # tên cũ: máy ≤ v2.2 tự cập nhật được, lối tắt cũ vẫn chạy
     tkdnd = out / "_internal" / "tkinterdnd2" / "tkdnd"   # chỉ giữ thư viện kéo thả cho Windows 64-bit
     for d in tkdnd.iterdir() if tkdnd.is_dir() else ():
         if d.is_dir() and not d.name.startswith("win-x64"):
@@ -78,7 +84,7 @@ def build() -> Path:
 
 
 def make_zip(folder: Path) -> Path:
-    z = DIST / f"PDF-to-JWW-v{APP_VERSION}-win64.zip"
+    z = DIST / f"{NAME}-v{APP_VERSION}-win64.zip"
     with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
         for p in sorted(folder.rglob("*")):
             if p.is_file():

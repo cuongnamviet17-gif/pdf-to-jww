@@ -7,8 +7,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-APP_TITLE = "PDF → DXF / JWW Converter"
-APP_VERSION = "2.2"
+APP_TITLE = "ZCAD"
+APP_SUBTITLE = "PDF ⇄ JWW / DXF"                # dòng phụ cạnh tên
+APP_VERSION = "2.3"
+APP_AUTHOR = "Ngô Kiên Cường"
+APP_EMAIL = "mac.fun789@gmail.com"
 OUTPUT_JWW = "JWW (Jw_cad)"
 AUTO_SCALE = "tự động"
 

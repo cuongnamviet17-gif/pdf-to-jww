@@ -342,7 +342,7 @@ def _save(doc: pymupdf.Document, out: Path, title: str, toc: list):
     """Ghi doc ra out (qua file tạm – file đang mở ở chương trình khác thì file cũ còn nguyên) rồi đóng doc."""
     if toc:
         doc.set_toc(toc)
-    doc.set_metadata({"title": title, "creator": "PDF to JWW"})
+    doc.set_metadata({"title": title, "creator": "ZCAD"})
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_name(out.stem + ".tmp~.pdf")
     try:
