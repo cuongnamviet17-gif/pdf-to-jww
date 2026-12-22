@@ -19,6 +19,7 @@ import pymupdf
 import jwf
 import jww_print
 from i18n import lang, t, wrap_cjk
+import bugreport
 
 AREAS = (("auto", "Tự động (khung bản vẽ / tờ giấy)"), ("frame", "Từng khung bản vẽ (図枠)"),
          ("paper", "Tờ giấy của file (như Jw_cad)"), ("all", "Cả bản vẽ trên 1 trang"))
@@ -906,6 +907,7 @@ class PrintDialog:
                             self.plans.setdefault((p, a), {"kind": r["kind"], "sheets": r["sheets"],
                                                            "info": r["info"], "outside": r["outside"]})
                     except Exception as exc:
+                        bugreport.note(exc, "in JWW: lập trang")
                         self.plans[(p, a)] = {"err": str(exc) or type(exc).__name__}
                     self.events.put(("view", want))
                     continue
@@ -918,6 +920,7 @@ class PrintDialog:
                     pl = jww_print.plan(scene, info, area)
                     pl["info"] = info
                 except Exception as exc:
+                    bugreport.note(exc, "in JWW: lập trang")
                     pl = {"err": str(exc) or type(exc).__name__}
                 self.plans[(p, area)] = pl
                 self.events.put(("plan", (p, area)))
@@ -1018,6 +1021,7 @@ class PrintDialog:
                                             ("progress", f, t("Đang in {f}…", f=m) if m else "")), **opts)
                 r["mode"] = mode
             except Exception as exc:
+                bugreport.note(exc, "in JWW ra PDF")
                 r = {"error": (t("file đang mở ở chương trình khác – đóng file đó rồi thử lại.")
                                if isinstance(exc, PermissionError) else str(exc))}
             if self.closed:                             # cửa sổ đã đóng (đổi ngôn ngữ…): báo thẳng cho cửa sổ chính

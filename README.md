@@ -100,7 +100,8 @@ Bố cục dành phần lớn cửa sổ cho **bản vẽ**: phần đầu chỉ
   - **Công cụ**: **tìm chữ** (Ctrl+F, cũng là nút **🔍 Tìm** – xem [Tìm chữ trong bản vẽ](#tìm-chữ-trong-bản-vẽ-ctrlf)),
     các kiểu đo, xoá / lưu số đo, đặt tỉ lệ (cũng là nút **📐 Số đo, tỉ lệ**), chọn bản cũ để so sánh.
   - **Trợ giúp**: mở README này, bảng phím tắt (F1), **kiểm tra cập nhật**, **tự động cập nhật** – xem
-    [Cập nhật phiên bản mới](#cập-nhật-phiên-bản-mới), giới thiệu (phiên bản các thư viện).
+    [Cập nhật phiên bản mới](#cập-nhật-phiên-bản-mới), **gửi báo lỗi**, mở thư mục nhật ký lỗi – xem
+    [Báo lỗi → sửa → cập nhật](#báo-lỗi--sửa--cập-nhật), giới thiệu (phiên bản các thư viện).
 - Phím tắt: Ctrl+O thêm file, Ctrl+Shift+O thêm thư mục, Ctrl+Enter chuyển, Ctrl+E sửa trang PDF, Ctrl+G ghi chú lên
   trang PDF, Ctrl+M gộp PDF, Ctrl+P in JWW ra PDF hàng loạt, Ctrl+F tìm chữ (F3 / Shift+F3 chỗ sau / trước), Page
   Up/Down đổi trang, F vừa trang,
@@ -550,11 +551,46 @@ Mã nguồn và các bản phát hành nằm trên GitHub: <https://github.com/c
   (bấm nút ⬆ để cài ngay). Tắt mục này thì không kiểm tra, không tải gì.
 - Chạy từ mã nguồn (`PDF to DXF.bat`) trong thư mục `git clone`: cập nhật bằng `git pull` (chỉ tua tới, không đè thay
   đổi riêng của bạn). Thư mục mã nguồn không phải bản git thì tải mã nguồn của bản phát hành và chép đè như bản EXE.
-- Chỉ gửi một yêu cầu đọc tới `api.github.com` / `github.com`, không gửi thông tin gì của bạn. Máy không có mạng:
+- Kiểm tra cập nhật chỉ gửi một yêu cầu đọc tới `api.github.com` / `github.com`, không gửi thông tin gì của bạn. Máy không có mạng:
   bỏ qua, không báo lỗi (trừ khi bấm Kiểm tra cập nhật).
 - Người phát hành: `python build_exe.py` tạo `dist/PDF-to-JWW-v<phiên bản>-win64.zip`; tạo bản phát hành trên GitHub
   với tag `v<phiên bản>` (đúng `APP_VERSION` trong `app.py`) và đính kèm file ZIP đó, vd
   `gh release create v2.1 "dist/PDF-to-JWW-v2.1-win64.zip" --notes "…"`.
+
+## Báo lỗi → sửa → cập nhật
+
+Máy nào gặp lỗi thì gửi báo lỗi bằng một nút. Người phát triển nhận được báo lỗi, sửa rồi phát hành bản mới, và máy đó
+tự cập nhật lên bản đã sửa.
+
+- **Trợ giúp → Gửi báo lỗi…**, hoặc nút **⚠ Báo lỗi** ở góc phải trên. Nút này hiện ra khi chương trình gặp lỗi ngoài
+  dự kiến. Lần đầu gặp lỗi như vậy trong một lần mở, chương trình hỏi luôn có gửi báo lỗi không.
+  - Hộp thoại có ô **Mô tả lỗi** (bạn đã làm gì, chương trình báo gì) và ô **Tên** (không bắt buộc, được nhớ cho lần sau).
+  - Chọn gửi kèm những gì: **nhật ký lỗi** và **ảnh chụp cửa sổ chương trình** (tick sẵn), **file đang xem** (tick khi muốn
+    gửi bản vẽ để tìm lỗi nhanh hơn, tối đa 15 MB).
+  - **Xem nội dung sẽ gửi** cho xem trước toàn bộ. Tên đăng nhập và tên máy trong đường dẫn file được ẩn đi.
+- Mỗi báo lỗi có một mã, vd `ERR-7KQ2M`. Không gửi được (mất mạng, chưa cài nơi nhận) thì chương trình hỏi lưu báo cáo
+  thành file ZIP trên Desktop để gửi tay. **Lưu ra file…** cũng lưu ZIP được bất cứ lúc nào.
+- **Nhật ký lỗi** nằm ở `%LOCALAPPDATA%\PDF2JWW\logs\errors.log` (**Trợ giúp → Mở thư mục nhật ký lỗi**). Mỗi lỗi
+  khi chuyển đổi, in, lưu… được ghi kèm chi tiết kỹ thuật (traceback), giữ khoảng 1 MB gần nhất.
+- Chương trình không mở được: hiện hộp thoại hỏi gửi báo lỗi, không gửi được thì lưu ZIP ra Desktop.
+- **Khi bản sửa được phát hành**: nếu ghi chú bản phát hành có mã báo lỗi của máy, máy đó hiện "Bản v… đã sửa lỗi bạn
+  báo (ERR-…)" và mở hộp thoại cập nhật (một lần). Bật Tự động cập nhật thì bản mới đã được tải sẵn, cài khi đóng
+  chương trình.
+
+**Người phát triển: nơi nhận báo lỗi (Google, cài một lần)**
+
+- Báo lỗi gửi tới một web app Google Apps Script chạy bằng tài khoản Google của bạn: `tools/bug_report_receiver.gs`.
+  - File ZIP được lưu vào thư mục Google Drive **PDF2JWW – Báo lỗi**.
+  - Mỗi báo lỗi thành một dòng trong bảng tính cùng tên, có cột *Trạng thái* để tự đánh dấu.
+  - Bạn nhận một email cho mỗi báo lỗi.
+- Máy gửi không cần tài khoản, chương trình không chứa mật khẩu hay token. Có giới hạn 30 báo lỗi / giờ, 80 / ngày.
+- Cách cài:
+  1. Làm theo hướng dẫn ở đầu file `.gs`: dán vào script.google.com, chạy hàm `setup`, rồi Triển khai → Ứng dụng web
+     (*Thực thi với tư cách: Tôi*, *Người có quyền truy cập: Bất kỳ ai*).
+  2. Ghi URL `https://script.google.com/macros/s/…/exec` vào file `report_url.txt` ở gốc repo rồi đẩy lên GitHub.
+     Chương trình đọc file này khi gửi báo lỗi, nên đổi nơi nhận không cần phát hành bản mới. Chỉ địa chỉ
+     `https://script.google.com/…` được dùng.
+- Sửa lỗi xong: phát hành bản mới, ghi mã báo lỗi vào ghi chú bản phát hành (vd `- Sửa lỗi in JWW bị treo (ERR-7KQ2M)`).
 
 ## Dịch PDF bằng Google Dịch
 
@@ -796,6 +832,8 @@ Chú ý: phải có `--cli`; `python app.py <file>` (không có `--cli`) mở gi
   đặt / gỡ mật khẩu, xuất trang ra ảnh
 - `pdf_editor_ui.py`: cửa sổ Sửa trang (ảnh thu nhỏ, kéo thả, hoàn tác) và hộp thoại Công cụ PDF (có xem trước con dấu)
 - `updater.py`: cập nhật phiên bản mới từ GitHub Releases (kiểm tra, tải, chép đè khi chương trình đóng)
+- `bugreport.py`: nhật ký lỗi, gửi báo lỗi (hoặc lưu ZIP), nhắc khi bản mới sửa lỗi đã báo
+- `tools/bug_report_receiver.gs`: nơi nhận báo lỗi (Google Apps Script – Drive, bảng tính, email)
 - `stamp_lib.py`: dấu đã lưu (`%APPDATA%\PDF2JWW\stamps.json`) – dùng chung cho Đóng dấu, Ghi chú, dòng lệnh
 - `excel_stamp.py`: tạo con dấu từ file Excel (Excel chạy ẩn xuất từng trang tính ra PDF vector, cắt sát nét)
 - `pdf_markup.py`: vẽ ghi chú lên trang PDF – chữ, ký hiệu, khung, mây sửa đổi, mũi tên, nét tay, tô màu (Multiply),

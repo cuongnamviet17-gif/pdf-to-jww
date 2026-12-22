@@ -22,6 +22,7 @@ import pdf_edit
 import pdf_merge
 import stamp_lib
 from i18n import t, wrap_cjk
+import bugreport
 
 SIZES = (("Nhỏ", 110), ("Vừa", 150), ("Lớn", 210))
 BASE = 220                                  # ảnh thu nhỏ gốc: cạnh dài 220 px, thu nhỏ tiếp khi hiện
@@ -630,6 +631,7 @@ class PageOrganizer:
                 self.results.put(("error", t("Không ghi được {f}: file đang mở ở chương trình khác – đóng file đó "
                                              "rồi thử lại.", f=out.name)))
             except Exception as exc:
+                bugreport.note(exc, "sửa trang PDF: lưu")
                 self.results.put(("error", t("Lỗi khi lưu: ") + str(exc)))
 
         threading.Thread(target=work, daemon=True).start()
@@ -697,6 +699,7 @@ class PageOrganizer:
                 r = pdf_edit.organize(self.path, items, out, password=self.password)
                 self.results.put(("extracted", out, r["pages"]))
             except Exception as exc:
+                bugreport.note(exc, "sửa trang PDF: tách trang")
                 self.results.put(("error", t("Lỗi khi lưu: ") + str(exc)))
 
         threading.Thread(target=work, daemon=True).start()
@@ -796,6 +799,7 @@ class StampShelf:
             try:
                 self.xl_q.put(("ok", Path(f), excel_stamp.sheets_to_stamps(f)))
             except Exception as exc:
+                bugreport.note(exc, "dấu từ Excel")
                 self.xl_q.put(("err", Path(f), str(exc)))
 
         threading.Thread(target=work, daemon=True).start()
@@ -1087,6 +1091,7 @@ class PdfTools:
                 png = page.get_pixmap(matrix=pymupdf.Matrix(z, z), alpha=False).tobytes("png")
             self.pv_q.put((pno, png, W, H, z))
         except Exception as exc:
+            bugreport.note(exc, "sửa trang PDF: xem trước")
             self.pv_q.put((pno, None, str(exc), 0, 0))
 
     def _pv_poll(self):

@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 APP_TITLE = "PDF → DXF / JWW Converter"
-APP_VERSION = "2.1"
+APP_VERSION = "2.2"
 OUTPUT_JWW = "JWW (Jw_cad)"
 AUTO_SCALE = "tự động"
 
@@ -479,8 +479,15 @@ def format_stats(s: dict) -> str:
 # --------------------------------------------------------------------------- GUI
 
 def run_gui() -> None:
-    import gui
-    gui.run(sys.argv[1:])     # file/thư mục kéo thả vào app.py hoặc file .bat
+    import bugreport
+    bugreport.context["version"] = APP_VERSION
+    try:
+        import gui
+        gui.run(sys.argv[1:])     # file/thư mục kéo thả vào app.py hoặc file .bat
+    except Exception:             # không mở được giao diện: ghi lại, hỏi gửi báo lỗi
+        bugreport.unexpected(*sys.exc_info(), where="khởi động")
+        bugreport.startup_crash(sys.exc_info()[1])
+        sys.exit(1)
 
 
 if __name__ == "__main__":

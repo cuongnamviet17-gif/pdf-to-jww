@@ -24,6 +24,7 @@ import pdf_merge
 from stamp_lib import to_hex as stamp_lib_hex
 from i18n import t, wrap_cjk
 from pdf_editor_ui import STAMP_KINDS, STAMP_TEXTS, UNRESTRICTED, StampShelf, app_has_accent, saved_name_text
+import bugreport
 
 MIN_Z, MAX_Z = 0.05, 40.0
 SIDE_W = 268                       # bề rộng cột công cụ / thuộc tính (px)
@@ -738,6 +739,7 @@ class MarkupEditor:
                 pix = d.reload_page(d[pno]).get_pixmap(matrix=pymupdf.Matrix(z, z), clip=clip, alpha=False)
             self.events.put(("tile", key, pix.tobytes("png"), clip))
         except Exception as exc:
+            bugreport.note(exc, "ghi chú: vẽ trang")
             self.events.put(("err", str(exc)))
 
     def poll(self):
@@ -1305,6 +1307,7 @@ class MarkupEditor:
                 self.events.put(("save_err", t("Không ghi được {f}: file đang mở ở chương trình khác – đóng file đó "
                                                "rồi thử lại.", f=out.name)))
             except Exception as exc:
+                bugreport.note(exc, "ghi chú: lưu")
                 self.events.put(("save_err", t("Lỗi khi lưu: ") + str(exc)))
 
         threading.Thread(target=work, daemon=True).start()

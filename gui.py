@@ -14,6 +14,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import webbrowser
 from dataclasses import replace
 from pathlib import Path
@@ -36,6 +37,7 @@ from i18n import t
 from icon import ICO, PNG as ICON_PNG, ensure_icon
 from jww_export import load_template
 from pdfview import PdfView, align_pages
+import bugreport
 
 try:                                   # giao diện Windows 11 sáng/tối (thư viện tuỳ chọn)
     import sv_ttk
@@ -75,6 +77,24 @@ SHORTCUTS = (
 
 def _png_image(png: bytes) -> tk.PhotoImage:
     return tk.PhotoImage(data=base64.b64encode(png))
+
+
+_showerror = messagebox.showerror
+
+
+def _showerror_logged(title=None, message=None, **kw):
+    """messagebox.showerror: lỗi xảy ra trong khối except thì ghi kèm traceback vào nhật ký lỗi (để gửi báo lỗi)."""
+    exc = sys.exc_info()[1]
+    if exc is not None:
+        bugreport.note(exc, str(message or "")[:160])
+    return _showerror(title, message, **kw)
+
+
+messagebox.showerror = _showerror_logged
+
+
+def _size(n: int) -> str:
+    return f"{n / 1e6:.1f} MB" if n >= 1e6 else f"{max(1, round(n / 1e3))} KB"
 
 
 def _windows_setup():
@@ -248,6 +268,15 @@ class App:
         self.update_restart = False
         self.update_checked = 0.0                            # lần kiểm tra gần nhất (lưu trong thiết lập)
         self.update_dlg = None
+        self.update_fixed: list[str] = []                    # mã báo lỗi của máy này đã được sửa trong bản mới
+        # báo lỗi: nhật ký lỗi trên máy; lỗi ngoài dự kiến -> hỏi gửi báo lỗi cho người phát triển (Trợ giúp)
+        self.bug_dlg = None
+        self.bug_count = 0                                   # số lỗi ngoài dự kiến trong phiên
+        self.bug_asked = False
+        self.bug_hinted = False
+        bugreport.context.update(version=APP_VERSION)
+        bugreport.on_unexpected = lambda s: self.events.put(("bug", s))
+        root.report_callback_exception = self.on_tk_error
         self.trans_page: tuple | None = None
         self.trans_cache: dict[tuple, tuple] = {}            # (file, trang, ngôn ngữ, từ điển, OCR) -> bản dịch
         self.trans_pending: set = set()
@@ -444,6 +473,9 @@ class App:
         h.add_checkbutton(label=t("Tự động cập nhật"), variable=self.auto_update_var,
                           command=self.on_auto_update)
         h.add_separator()
+        h.add_command(label=t("Gửi báo lỗi…"), command=self.show_report)
+        h.add_command(label=t("Mở thư mục nhật ký lỗi"), command=self.open_log_dir)
+        h.add_separator()
         h.add_command(label=t("Giới thiệu"), command=self.about)
         m.add_cascade(label=t("Trợ giúp"), menu=h)
         self.root.configure(menu=m)
@@ -503,6 +535,10 @@ class App:
         self.update_shown = False
         self.update_header = h
         self.refresh_update_button()
+        # gặp lỗi ngoài dự kiến: nút Báo lỗi hiện ở đây
+        self.bug_btn = ttk.Button(h, text=t("⚠ Báo lỗi"), command=self.show_report)
+        self.bug_shown = False
+        self.refresh_bug_button()
 
     def build_left(self, f):
         ttk.Label(f, text=t("Tệp"), style="Section.TLabel").pack(anchor="w")
@@ -944,8 +980,14 @@ class App:
                 messagebox.showinfo(APP_TITLE, t("Bạn đang dùng bản mới nhất (v{v}).", v=APP_VERSION))
             return
         self.update_rel = rel
+        self.update_fixed = bugreport.fixed_in(rel.notes)
         self.refresh_update_button()
         self.write(t("Có bản mới v{v} – bấm nút ⬆ ở góc trên bên phải để xem và cập nhật.", v=rel.version), "ok")
+        if self.update_fixed:
+            self.write(t("Bản v{v} đã sửa lỗi bạn báo ({ids}).", v=rel.version, ids=", ".join(self.update_fixed)),
+                       "ok")
+            if not manual and bugreport.mark_notified(rel.version):      # nhắc một lần
+                self.root.after(500, self.show_update)
         if manual:
             self.status.set("")
             self.show_update()
@@ -1055,6 +1097,9 @@ class App:
         frm.pack(fill="both", expand=True)
         ttk.Label(frm, text=t("Có bản mới v{v}", v=rel.version), style="Title.TLabel").pack(anchor="w")
         ttk.Label(frm, text=t("Bạn đang dùng v{v}.", v=APP_VERSION), style="Muted.TLabel").pack(anchor="w")
+        if self.update_fixed:
+            ttk.Label(frm, text="✔ " + t("Bản này đã sửa lỗi bạn báo ({ids}).", ids=", ".join(self.update_fixed)),
+                      foreground=self.colors["ok"], font=(FONT, 10, "bold")).pack(anchor="w", pady=(8, 0))
         if rel.notes.strip():
             box = tk.Text(frm, width=72, height=min(14, rel.notes.count("\n") + 2), wrap="word", relief="flat",
                           font=(FONT, 9), padx=8, pady=6, background=self.colors["field"],
@@ -1112,6 +1157,228 @@ class App:
                        fill=self.colors["text"], font=(FONT, 14, "bold"), tags="welcome")
         cv.create_text(w / 2, h / 2 + 60, text=t("hoặc bấm ＋ File (Ctrl+O)  ·  F1: phím tắt"),
                        fill=self.colors["muted"], font=(FONT, 10), tags="welcome")
+
+    # ------------------------------------------------------------------ báo lỗi (gửi cho người phát triển)
+    def on_tk_error(self, exc_type, exc, tb):
+        """Lỗi trong một lệnh của giao diện (bấm nút, menu…): ghi lại, hỏi gửi báo lỗi."""
+        traceback.print_exception(exc_type, exc, tb)
+        bugreport.unexpected(exc_type, exc, tb, "giao diện")
+
+    def on_bug(self, summary: str):
+        self.bug_count += 1
+        self.write(t("✘ Lỗi ngoài dự kiến: {s}", s=summary), "err")
+        self.write("   " + t("Bấm ⚠ Báo lỗi (góc trên bên phải) để gửi cho người phát triển."), "warn")
+        self.refresh_bug_button()
+        if self.bug_asked or self.bug_dlg is not None:
+            return
+        self.bug_asked = True                     # chỉ hỏi lần đầu trong phiên
+        if messagebox.askyesno(APP_TITLE, t("Chương trình vừa gặp lỗi ngoài dự kiến:\n{s}\n\nGửi báo lỗi cho người "
+                                            "phát triển để được sửa?", s=summary[:300])):
+            self.show_report()
+
+    def refresh_bug_button(self):
+        btn = getattr(self, "bug_btn", None)
+        if btn is None or self.bug_shown or not self.bug_count:
+            return
+        btn.pack(side="right", padx=(12, 0))
+        self.bug_shown = True
+
+    def open_log_dir(self):
+        bugreport.LOG_DIR.mkdir(parents=True, exist_ok=True)
+        self.open_file(bugreport.LOG_DIR)
+
+    def reveal(self, path: Path):
+        """Mở Explorer, chọn sẵn file."""
+        try:
+            subprocess.Popen(["explorer", "/select,", str(path)])
+        except OSError:
+            self.open_file(path.parent)
+
+    def bug_context(self):
+        """Tình trạng chương trình gửi kèm báo lỗi (tên file, không có đường dẫn)."""
+        cur = self.current
+        bugreport.context.update(
+            version=APP_VERSION, lang=i18n.lang(),
+            file=f"{cur.name} ({_size(cur.stat().st_size)})" if cur and cur.exists() else "",
+            page=self.current_page + 1 if cur else "",
+            view=self.view_var.get(), files=len(self.files),
+            output=self.ver_var.get(), scale=self.scale_var.get(),
+            running=self.running, dark=bool(self.dark_var.get()),
+            screen=f"{self.root.winfo_screenwidth()}x{self.root.winfo_screenheight()}",
+            window=f"{self.root.winfo_width()}x{self.root.winfo_height()}",
+            update=self.update_rel.version if self.update_rel else "")
+
+    def show_report(self):
+        if self.bug_dlg is not None:
+            try:
+                self.bug_dlg.lift()
+                return
+            except tk.TclError:
+                self.bug_dlg = None
+        shot = None
+        try:                                       # chụp cửa sổ chương trình trước khi mở hộp thoại
+            self.root.update_idletasks()
+            shot = bugreport.capture_window(int(self.root.wm_frame(), 16))
+        except (tk.TclError, ValueError):
+            pass
+        self.bug_context()
+        rid = bugreport.new_id()
+        state = bugreport.load_state()
+        log = bugreport.error_log()
+        n_err = bugreport.error_count(log)
+        cur = self.current if self.current and self.current.exists() else None
+        cur_size = cur.stat().st_size if cur else 0
+
+        win = self.bug_dlg = tk.Toplevel(self.root)
+        win.title(t("Gửi báo lỗi"))
+        win.transient(self.root)
+        win.resizable(False, False)
+        frm = ttk.Frame(win, padding=20)
+        frm.pack(fill="both", expand=True)
+        ttk.Label(frm, text=t("Gửi báo lỗi"), style="Title.TLabel").pack(anchor="w")
+        ttk.Label(frm, text=t("Báo cáo được gửi riêng cho người phát triển để sửa lỗi. Khi có bản sửa, chương trình "
+                              "sẽ báo và tự cập nhật."), style="Muted.TLabel", wraplength=540,
+                  justify="left").pack(anchor="w")
+        if self.update_rel is not None:
+            row = ttk.Frame(frm)
+            row.pack(fill="x", pady=(10, 0))
+            ttk.Label(row, text="⬆ " + t("Đã có bản mới v{v} – có thể lỗi này đã được sửa.", v=self.update_rel.version),
+                      foreground=self.colors["warn"]).pack(side="left")
+            ttk.Button(row, text=t("Cập nhật trước"), command=lambda: (close(), self.show_update())).pack(side="right")
+        ttk.Label(frm, text=t("Mô tả lỗi: bạn đã làm gì, chương trình báo gì, bạn mong muốn thế nào?")).pack(
+            anchor="w", pady=(12, 4))
+        desc = tk.Text(frm, width=72, height=7, wrap="word", relief="flat", font=(FONT, 10), padx=8, pady=6,
+                       background=self.colors["field"], foreground=self.colors["text"],
+                       insertbackground=self.colors["text"], highlightthickness=1,
+                       highlightbackground=self.colors["border"], highlightcolor=self.colors["accent"])
+        desc.pack(fill="x")
+        name_var = tk.StringVar(value=state.get("name", ""))
+        nr = ttk.Frame(frm)
+        nr.pack(fill="x", pady=(10, 0))
+        ttk.Label(nr, text=t("Tên của bạn (để hỏi lại, không bắt buộc):")).pack(side="left")
+        ttk.Entry(nr, textvariable=name_var, width=28).pack(side="left", padx=(8, 0), fill="x", expand=True)
+
+        log_var = tk.BooleanVar(value=True)
+        shot_var = tk.BooleanVar(value=shot is not None)
+        file_var = tk.BooleanVar(value=False)
+        opts = ttk.Frame(frm)
+        opts.pack(fill="x", pady=(10, 0))
+        ttk.Checkbutton(opts, variable=log_var,
+                        text=t("Kèm nhật ký lỗi ({n} lỗi gần đây)", n=n_err) if n_err else
+                        t("Kèm nhật ký lỗi (chưa ghi lỗi nào)")).pack(anchor="w")
+        ttk.Checkbutton(opts, variable=shot_var, text=t("Kèm ảnh chụp cửa sổ chương trình"),
+                        state="normal" if shot else "disabled").pack(anchor="w")
+        if cur is None:
+            ftext, fstate = t("Kèm file đang xem (chưa mở file nào)"), "disabled"
+        elif cur_size > bugreport.ATTACH_MAX:
+            ftext, fstate = t("Kèm file đang xem: {f} – quá lớn ({size})", f=cur.name, size=_size(cur_size)), \
+                "disabled"
+        else:
+            ftext, fstate = t("Kèm file đang xem: {f} ({size}) – giúp tìm lỗi nhanh hơn", f=cur.name,
+                              size=_size(cur_size)), "normal"
+        ttk.Checkbutton(opts, variable=file_var, text=ftext, state=fstate).pack(anchor="w")
+
+        def make():
+            name = name_var.get().strip()
+            if name != state.get("name", ""):
+                st = bugreport.load_state()
+                st["name"] = name
+                bugreport.save_state(st)
+            app_log = "\n".join(m for m, _, _ in self.log_lines[-400:])
+            return bugreport.build(desc.get("1.0", "end"), name, include_log=log_var.get(),
+                                   screenshot=shot if shot_var.get() else None,
+                                   files=[cur] if cur and file_var.get() else [], app_log=app_log, rid=rid)
+
+        def preview():
+            rep = make()
+            pv = tk.Toplevel(win)
+            pv.title(t("Nội dung sẽ gửi"))
+            pv.transient(win)
+            box = tk.Text(pv, width=100, height=30, wrap="none", font=("Consolas", 9), padx=8, pady=6,
+                          background=self.colors["field"], foreground=self.colors["text"])
+            sb = ttk.Scrollbar(pv, orient="vertical", command=box.yview)
+            box.configure(yscrollcommand=sb.set)
+            sb.pack(side="right", fill="y")
+            box.pack(fill="both", expand=True)
+            import zipfile as _zf, io as _io
+            names = _zf.ZipFile(_io.BytesIO(rep["zip"])).namelist()
+            box.insert("1.0", rep["text"] + "\n\n" + t("Các file trong báo cáo: {f}", f=", ".join(names)) +
+                       ("\n\n--- errors.log ---\n" + bugreport.scrub(bugreport.error_log()) if log_var.get() else ""))
+            box.configure(state="disabled")
+            pv.bind("<Escape>", lambda e: pv.destroy())
+            _dark_title_bar(pv, bool(self.dark_var.get()) and sv_ttk is not None)
+
+        link = ttk.Label(frm, text=t("Xem nội dung sẽ gửi"), style="Muted.TLabel", cursor="hand2",
+                         font=(FONT, 9, "underline"))
+        link.pack(anchor="w", pady=(8, 0))
+        link.bind("<Button-1>", lambda e: preview())
+        ttk.Label(frm, style="Hint.TLabel", wraplength=540, justify="left",
+                  text=t("Tên đăng nhập, tên máy trong đường dẫn được ẩn đi. Mã báo lỗi: {id}", id=rid)).pack(
+            anchor="w", pady=(8, 0))
+        bb = ttk.Frame(frm)
+        bb.pack(fill="x", pady=(16, 0))
+
+        def close():
+            self.bug_dlg = None
+            win.destroy()
+
+        def save_as():
+            rep = make()
+            out = filedialog.asksaveasfilename(parent=win, title=t("Lưu báo cáo lỗi"), defaultextension=".zip",
+                                               initialdir=str(Path.home() / "Desktop"),
+                                               initialfile=f"PDF2JWW-bao-loi-{rid}.zip",
+                                               filetypes=[("ZIP", "*.zip")])
+            if not out:
+                return
+            path = bugreport.save_zip(rep, Path(out).parent)
+            if Path(out).name != path.name:
+                path = path.replace(Path(out))
+            close()
+            self.write(t("Đã lưu báo cáo lỗi {id}: {f}", id=rid, f=path.name), "ok", path)
+            self.reveal(path)
+
+        def send():
+            rep = make()
+            for w in bb.winfo_children():
+                w.configure(state="disabled")
+            win.configure(cursor="watch")
+            self.status.set(t("Đang gửi báo lỗi {id}…", id=rid))
+
+            def work():
+                try:
+                    self.events.put(("bug_sent", rep, bugreport.send(rep), None))
+                except Exception as exc:
+                    self.events.put(("bug_sent", rep, None, str(exc)))
+            threading.Thread(target=work, daemon=True).start()
+
+        ttk.Button(bb, text=t("Huỷ"), command=close).pack(side="right")
+        ttk.Button(bb, text=t("Lưu ra file…"), command=save_as).pack(side="right", padx=(0, 8))
+        ttk.Button(bb, text=t("Gửi báo lỗi"), command=send,
+                   style="Accent.TButton" if sv_ttk else "TButton").pack(side="right", padx=(0, 8))
+        win.protocol("WM_DELETE_WINDOW", close)
+        win.bind("<Escape>", lambda e: close())
+        _dark_title_bar(win, bool(self.dark_var.get()) and sv_ttk is not None)
+        desc.focus_set()
+
+    def on_bug_sent(self, rep: dict, rid, err):
+        self.status.set("")
+        dlg, self.bug_dlg = self.bug_dlg, None
+        if dlg is not None:
+            try:
+                dlg.destroy()
+            except tk.TclError:
+                pass
+        if err is None:
+            self.write(t("Đã gửi báo lỗi {id} cho người phát triển.", id=rid), "ok")
+            messagebox.showinfo(APP_TITLE, t("Đã gửi báo lỗi {id}. Cảm ơn bạn!\nKhi lỗi được sửa, chương trình sẽ báo và "
+                                             "tự cập nhật bản mới.", id=rid))
+            return
+        self.write(t("Không gửi được báo lỗi: {e}", e=err), "err")
+        if messagebox.askyesno(APP_TITLE, t("Không gửi được báo lỗi: {e}\n\nLưu báo cáo thành file trên Desktop để "
+                                            "gửi tay (email, Zalo…)?", e=err)):
+            path = bugreport.save_zip(rep)
+            self.write(t("Đã lưu báo cáo lỗi {id}: {f}", id=rep["id"], f=path.name), "ok", path)
+            self.reveal(path)
 
     # ------------------------------------------------------------------ file
     def add(self, paths):
@@ -1305,6 +1572,7 @@ class App:
                     number, title = refine.drawing_title(page)
                     self.events.put(("title", token, p, i, "  ".join(x for x in (number, title) if x)))
         except Exception as exc:
+            bugreport.note(exc, "đọc tên trang")
             self.events.put(("log", f"✘ {p.name}: {exc}", "err"))
 
     def highlight_thumbs(self):
@@ -1664,6 +1932,7 @@ class App:
             shift = align_pages(p, i, old, j)
             self.events.put(("aligned", key, (j, shift, how)))
         except Exception as exc:
+            bugreport.note(exc, "so sánh với bản cũ")
             self.events.put(("preview_err", key, str(exc)))
 
     def show_compare(self, key):
@@ -1770,6 +2039,7 @@ class App:
                           src=f["text"], dst=f["dst"], fs=f.get("fs"), bg=f.get("bg")) for f in found]
             self.events.put(("trans", key, items, n, res.local, res.online, res.error))
         except Exception as exc:
+            bugreport.note(exc, "dịch trang")
             self.events.put(("trans", key, [], 0, 0, 0, str(exc)))
 
     def on_translated(self, key, items, n_found, n_local, n_online, error):
@@ -1846,6 +2116,7 @@ class App:
                 self.events.put(("log", "    ⚠ " + t("Trang {p} lỗi, giữ nguyên bản gốc: {e}", p=pg, e=msg), "warn"))
             self.events.put(("progress", 1.0, t("Đã lưu PDF đã dịch: {f}", f=out.name)))
         except Exception as exc:
+            bugreport.note(exc, "lưu PDF đã dịch")
             self.events.put(("log", t("Lỗi khi lưu PDF đã dịch: ") + str(exc), "err"))
 
     def translate_all(self):
@@ -1894,6 +2165,7 @@ class App:
             except _Cancelled:
                 break
             except Exception as exc:
+                bugreport.note(exc, "dịch file")
                 err += 1
                 self.events.put(("log", f"✘ {f.name}: {exc}", "err"))
         self.events.put(("done", written, err))
@@ -1939,6 +2211,7 @@ class App:
             try:
                 line, kind = embed_report(f, jww.embed_images(f))
             except Exception as exc:
+                bugreport.note(exc, "gói ảnh vào JWW")
                 line, kind = f"{f.name}: {exc}", "err"
             done += kind == "ok"
             self.events.put(("log", ("✔ " if kind == "ok" else "   " if kind == "skip" else "⚠ ") + line,
@@ -1952,6 +2225,7 @@ class App:
             import jww_merge
             self.events.put(("merged", jww_merge.merge_jww(files, out)))
         except Exception as exc:
+            bugreport.note(exc, "gộp file JWW")
             self.events.put(("log", t("Lỗi khi gộp file JWW: ") + str(exc), "err"))
             self.events.put(("progress", 0.0, t("Lỗi khi gộp file JWW: ") + str(exc)))
 
@@ -2496,6 +2770,7 @@ class App:
             try:
                 self.events.put(("pdf_task", fn(lambda f, m: self.events.put(("progress", f, m)))))
             except Exception as exc:
+                bugreport.note(exc, "sửa PDF")
                 msg = f"{label}: " + (t("file đang mở ở chương trình khác – đóng file đó rồi thử lại.")
                                       if isinstance(exc, PermissionError) else str(exc))
                 self.events.put(("log", "✘ " + msg, "err"))
@@ -2611,6 +2886,7 @@ class App:
             kind = t("Bản vẽ DXF (đã đổi sang JWW)") if src is not p else t("Bản vẽ JWW")
             self.events.put(("cad", p, mtime, out, f"{kind}: {jww_view.describe(info)}", info["scale"]))
         except Exception as exc:
+            bugreport.note(exc, "xem bằng Jw_cad")
             self.events.put(("cad_err", p, str(exc)))
 
     def show_result(self, key):
@@ -2624,6 +2900,7 @@ class App:
             pdf, info = render_result(p, i, opts)
             self.events.put(("result", key, pdf, info))
         except Exception as exc:
+            bugreport.note(exc, "xem trước kết quả")
             self.events.put(("preview_err", key, str(exc)))
 
     # ------------------------------------------------------------------ chuyển đổi
@@ -2745,6 +3022,7 @@ class App:
             except _Cancelled:
                 break
             except Exception as exc:
+                bugreport.note(exc, "chuyển đổi")
                 err += 1
                 where = t(" trang {p}", p=pages) if pages and "," not in pages else ""
                 self.events.put(("log", f"✘ {f.name}{where}: {exc}", "err"))
@@ -2868,6 +3146,10 @@ class App:
                     self.write(ev[1], ev[2])
                 elif kind == "update":
                     self.on_update_info(*ev[1:])
+                elif kind == "bug":
+                    self.on_bug(ev[1])
+                elif kind == "bug_sent":
+                    self.on_bug_sent(*ev[1:])
                 elif kind == "update_prog":
                     self.status.set(t("Đang tải bản mới… {p} %", p=round(ev[1] * 100)))
                 elif kind == "update_ready":
@@ -2894,6 +3176,10 @@ class App:
                         msg = t("Hoàn tất: {n} file kết quả, {e} lỗi – {took}.", n=ev[1], e=ev[2], took=took)
                     self.status.set(msg)
                     self.write(msg, "err" if ev[2] else "ok")
+                    if ev[2] and not self.bug_hinted:
+                        self.bug_hinted = True
+                        self.write(t("Nghĩ là lỗi do chương trình? Trợ giúp → Gửi báo lỗi… (nhật ký lỗi được gửi kèm)."),
+                                   "warn")
                     if self.root.focus_displayof() is None:      # đang ở cửa sổ khác: nhấp nháy thanh tác vụ
                         _flash(self.root)
         except queue.Empty:
@@ -2905,6 +3191,7 @@ class App:
 
 def run(initial: list[str]):
     _windows_setup()
+    bugreport.install_hooks()
     try:                                   # kéo thả file vào cửa sổ (thư viện tuỳ chọn)
         from tkinterdnd2 import TkinterDnD
         root = TkinterDnD.Tk()
